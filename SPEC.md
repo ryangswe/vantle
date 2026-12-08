@@ -215,7 +215,7 @@ Human notes are **not** stored in generated files. v0 reserves `.vantle/notes.js
 
 Common flags: `--depth` (default 8), `--max-boxes` (default 50), `--max-paths` (paths stored per flow, default 64), `--model`, `--dry-run` (prints what would be sent to the model and estimates cost), `--json`.
 
-Exit codes: `0` ok · `1` usage/config error · `2` validation failed · `3` one or more paths failed verification.
+Exit codes: `0` ok · `1` usage/config error · `2` validation failed, or the model declined the request · `3` one or more paths failed verification.
 
 ## 10. Privacy and cost
 

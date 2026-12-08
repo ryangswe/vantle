@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Effort, StructuredModel } from '../label/model.js'
+import { ModelRefusal, type Effort, type StructuredModel } from '../label/model.js'
 import type { AnyFlow } from '../schema/labeled.js'
 import type { TestContext } from './context.js'
 
@@ -167,14 +167,23 @@ export function testPrompt(request: TestRequest): { shared: string; request: str
 export function claudeTestWriter(model: StructuredModel, options: { model: string; effort: Effort }): TestWriter {
   return async (request) => {
     const prompt = testPrompt(request)
-    const response = await model({
-      system: TEST_SYSTEM_PROMPT,
-      prefix: prompt.shared,
-      prompt: prompt.request,
-      schema: Answer,
-      model: options.model,
-      effort: options.effort,
-    })
+    let response
+    try {
+      response = await model({
+        system: TEST_SYSTEM_PROMPT,
+        prefix: prompt.shared,
+        prompt: prompt.request,
+        schema: Answer,
+        model: options.model,
+        effort: options.effort,
+      })
+    } catch (error) {
+      // The model wrapper is shared with labeling, so its message talks about labels.
+      if (error instanceof ModelRefusal) {
+        throw new ModelRefusal(`The model declined to write tests for "${request.flow.flow.slug}" (${error.category ?? 'no category'}).`, error.category)
+      }
+      throw error
+    }
     const answers: TestAnswer[] = (response.output?.paths ?? []).map((p) =>
       p.kind === 'impossible'
         ? { id: p.path, kind: 'impossible' as const, reason: p.reason, conflict: p.conflict }

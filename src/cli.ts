@@ -491,6 +491,12 @@ program.parseAsync().catch((error: unknown) => {
     process.exitCode = EXIT.validation
     return
   }
+  // A refusal outside labeling, such as from the test writer during verify.
+  if (error instanceof ModelRefusal) {
+    process.stderr.write(`vantle: ${error.message}\n`)
+    process.exitCode = EXIT.validation
+    return
+  }
   throw error
 })
 

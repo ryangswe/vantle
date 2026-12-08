@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ExpectedFlow } from '../graph/expected.js'
 import type { LabeledFlow } from '../schema/labeled.js'
 import { normalizeCode } from '../util.js'
-import type { Effort, StructuredModel } from './model.js'
+import { ModelRefusal, type Effort, type StructuredModel } from './model.js'
 
 export interface LabelPair {
   expectedKey: string
@@ -97,7 +97,14 @@ export async function judgeLabels(
     '',
     ...pairs.map((p) => `- key: ${p.expectedKey}\n  code: \`${p.code}\`\n  reference: ${p.expected}\n  generated: ${p.generated}`),
   ].join('\n')
-  const response = await model({ system: JUDGE_SYSTEM, prompt, schema: Verdicts, model: options.model, effort: options.effort })
+  let response
+  try {
+    response = await model({ system: JUDGE_SYSTEM, prompt, schema: Verdicts, model: options.model, effort: options.effort })
+  } catch (error) {
+    // The model wrapper's refusal message talks about labeling; here the model grades labels.
+    if (error instanceof ModelRefusal) throw new ModelRefusal(`The model declined to grade these labels (${error.category ?? 'no category'}).`, error.category)
+    throw error
+  }
   if (!response.output) throw new Error("The judge's answer didn't match the required format.")
   const byKey = new Map(response.output.verdicts.map((v) => [v.key, v]))
   const verdicts = pairs.map((p) => {

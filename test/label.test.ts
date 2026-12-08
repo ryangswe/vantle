@@ -2,9 +2,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadExpected } from '../src/graph/expected.js'
 import { compareBehavior, toGraph } from '../src/graph/paths.js'
-import { pairLabels } from '../src/label/judge.js'
+import { judgeLabels, pairLabels } from '../src/label/judge.js'
 import { labelFlow, LabelingFailed, labelRequest } from '../src/label/label.js'
-import type { ModelRequest, ModelResponse, StructuredModel } from '../src/label/model.js'
+import { ModelRefusal, type ModelRequest, type ModelResponse, type StructuredModel } from '../src/label/model.js'
 import { labelOutputFromFlow, shortIds, validateLabels } from '../src/label/validate.js'
 import { loadProject } from '../src/project.js'
 import { toMermaid } from '../src/render/mermaid.js'
@@ -242,6 +242,16 @@ describe('labeling', () => {
 })
 
 describe('label judge pairing', () => {
+  it('says the model declined to grade the labels when it refuses', async () => {
+    const { model } = fakeModel([goodLabels(raw)])
+    const labeled = await labelFlow(vp, raw, model)
+    const expected = loadExpected(path.join(FIXTURE, 'expected.json'))
+    const refuses: StructuredModel = async () => {
+      throw new ModelRefusal('The model declined to label this flow (cyber).', 'cyber')
+    }
+    await expect(judgeLabels(expected, labeled, refuses, { model: 'claude-opus-5-5', effort: 'low' })).rejects.toThrow('The model declined to grade these labels (cyber).')
+  })
+
   it('pairs every generated box with its reference box', async () => {
     const { model } = fakeModel([goodLabels(raw)])
     const labeled = await labelFlow(vp, raw, model)
