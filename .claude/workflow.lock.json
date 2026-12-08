@@ -9,11 +9,11 @@
     ".claude/hooks/guard-default-branch.py": "8788b877187d802eb87d316d47ae0bb43ebb67782bb1d4f55bd24b643a1b2fc9",
     ".claude/review-checklists.md": "7723146d149447b74cfe51ac77c371aaec3a048b0a39b19e90e74b6cec5ef94c",
     ".claude/skills/checkpoint/SKILL.md": "e773f095fca977e9872d0b7c13cc7918b065443de8095896d0097aeb07c1e739",
-    ".claude/skills/gc/SKILL.md": "abfb7282d3000eb30b872df8313a17aa2c60a54e5951034c0bdfaa3da59bde71",
+    ".claude/skills/gc/SKILL.md": "3b02b372ccb422410b01690a5fdfd09ce64ab80b9390ae417ef7dfc8e9bd7d75",
     ".claude/skills/handoff/SKILL.md": "34b2db6edd429bb973969142d00619f4943b61ecd7f55d4a88e5a097edc5b669",
     ".claude/skills/parallel-work/SKILL.md": "afedd666e0fe65d46642f00502f3d986291a78f7ee4e67cd2dd637122e30e5dc",
     ".claude/workflow/check.py": "f2e69f3c29d75e116ed3812bc3a33af7129a82c8d32b17d8782d8d4aed7ce29a",
-    ".claude/workflow/gc.py": "30b0191f1171a1fe9d5f6bf10579a8eaa8a06db49da9a8437376df5bebb70af4",
+    ".claude/workflow/gc.py": "610de691e61b59f9bc78f23e7b1d1880831a383ffbc9bb703a5cc7f92948d5a9",
     "docs/plans/_template.md": "075ca3feeb148907c8d21d56c592376d447eb16eea0e6045d209f117cb0eba35"
   },
   "kit": "1fa72c4 2026-11-09",
