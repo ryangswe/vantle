@@ -15,7 +15,7 @@ import { toSvg } from './render/svg.js'
 import { scan } from './scan.js'
 import { RawFlow } from './schema/flow.js'
 import { isLabeled, LabeledFlow, type AnyFlow } from './schema/labeled.js'
-import { verifyFlow } from './verify/verify.js'
+import { verificationFailed, verificationMark, verifyFlow } from './verify/verify.js'
 import { claudeTestWriter } from './verify/writer.js'
 
 const EXIT = { ok: 0, usage: 1, validation: 2, verification: 3 } as const
@@ -201,9 +201,7 @@ program
           ? ' · reused saved tests'
           : ''
       const gaps = v.completeness?.gaps ?? []
-      const missing = gaps.filter((g) => g.status === 'missing').length
-      const mark = c.failed || missing || v.outOfDate ? '✖' : '✔'
-      print(`${mark} ${slug}  ${c.verified} verified · ${c.failed} failed · ${c.untestable} couldn't build a test · ${c.unverified} unverified · ${v.arrowsVerified}/${v.arrowsTotal} arrows verified${cost} · ${(v.durationMs / 1000).toFixed(1)} s`)
+      print(`${verificationMark(v)} ${slug}  ${c.verified} verified · ${c.failed} failed · ${c.untestable} couldn't build a test · ${c.unverified} unverified · ${v.arrowsVerified}/${v.arrowsTotal} arrows verified${cost} · ${(v.durationMs / 1000).toFixed(1)} s`)
       if (v.spend) {
         const parts = (['paths', 'repairs', 'gaps'] as const).flatMap((phase) => {
           const p = v.spend![phase]
@@ -225,7 +223,7 @@ program
       }
       if (note) print(`  ! ${note}`)
       print(`  → ${rel(vp, file)}`)
-      if (c.failed || missing || v.outOfDate) process.exitCode = EXIT.verification
+      if (verificationFailed(v)) process.exitCode = EXIT.verification
     }
   })
 
