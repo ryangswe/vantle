@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { shortHash } from '../util.js'
 import { enumeratePaths, type GraphPath } from '../graph/paths.js'
 import { shortIds } from '../label/validate.js'
-import { relPath, type VantleProject } from '../project.js'
+import { relPath, UsageError, type VantleProject } from '../project.js'
 import type { Completeness, FlowPath, Gap, PhaseSpend, PathStatus, Spend, Verification } from '../schema/flow.js'
 import type { AnyFlow } from '../schema/labeled.js'
 import { testContext } from './context.js'
@@ -96,7 +96,10 @@ export async function verifyFlow(vp: VantleProject, flow: AnyFlow, writer: TestW
   writeProbes(context.testDir, vp.root, table)
 
   const manifestPath = path.join(context.testDir, 'manifest.json')
-  const manifest = loadManifest(manifestPath, flow.flow.id)
+  const manifest = loadManifest(manifestPath, flow.flow.id, vp.root)
+  // Saved after every batch of answers, so a failed request or a crash later in the
+  // run doesn't lose tests already paid for.
+  const save = () => saveManifest(manifestPath, manifest)
   // The writer's word that no test can be built only holds for the code it read.
   const codeHash = chartedCodeHash(vp, flow)
   for (const [key, e] of Object.entries(manifest.entries)) if (e.kind === 'impossible' && e.code !== codeHash) delete manifest.entries[key]
@@ -162,8 +165,7 @@ export async function verifyFlow(vp: VantleProject, flow: AnyFlow, writer: TestW
       spec: spec(flow, ids, r.path, r.id, r.signature),
       repair: { id: r.id, code: readFileSync(path.join(context.testDir, r.file!), 'utf8'), error: r.note ?? '' },
     }))
-    const answers = await writeTests(writer, flow, context, ids, repairs, options, usage, 'repairs', shown())
-    for (const r of repairs) record(r, answers.get(r.id))
+    await writeTests(writer, flow, context, ids, repairs, options, usage, 'repairs', recorder(repairs), shown())
     const retried = broken.filter((r) => r.file && results.get(r.signature)?.status !== 'untestable')
     outcomes = await runTests(testsRoot, retried.map((r) => path.join(context.testDir, r.file!)), flow.flow.slug)
     apply(retried, outcomes, fresh)
@@ -173,12 +175,10 @@ export async function verifyFlow(vp: VantleProject, flow: AnyFlow, writer: TestW
   /** Writes tests for these paths, runs them, and repairs the ones that broke. */
   const writeAndRun = async (todo: { path: GraphPath; signature: string; id: string }[]) => {
     const fresh = new Set<string>()
-    const answers = await writeTests(writer!, flow, context, ids, todo.map((t) => ({ id: t.id, spec: spec(flow, ids, t.path, t.id, t.signature) })), options, usage, 'paths', shown())
-    for (const t of todo) {
-      const answer = answers.get(t.id)
-      record(t, answer)
-      if (answer?.kind === 'test') fresh.add(t.signature)
-    }
+    const keep = recorder(todo, (t, answer) => {
+      if (answer.kind === 'test') fresh.add(t.signature)
+    })
+    await writeTests(writer!, flow, context, ids, todo.map((t) => ({ id: t.id, spec: spec(flow, ids, t.path, t.id, t.signature) })), options, usage, 'paths', keep, shown())
     const rows = todo.map((t) => results.get(t.signature)!).filter((r) => r.file && r.status !== 'untestable')
     await runAndRepair(rows, fresh)
   }
@@ -214,6 +214,30 @@ export async function verifyFlow(vp: VantleProject, flow: AnyFlow, writer: TestW
       rest = rest.slice(size)
     }
     await writeAndRun(rest)
+  }
+
+  /**
+   * Records each batch of answers as it arrives and saves the manifest, then, once the
+   * writer is done, notes the items it never answered.
+   */
+  const recorder = <T extends { signature: string; id: string }>(items: T[], also?: (item: T, answer: TestAnswer) => void): Keep => {
+    const byId = new Map(items.map((t) => [t.id, t]))
+    const answered = new Set<string>()
+    return {
+      batch: (answers) => {
+        for (const [id, answer] of answers) {
+          const item = byId.get(id)
+          if (!item || answered.has(id)) continue
+          answered.add(id)
+          record(item, answer)
+          also?.(item, answer)
+        }
+        save()
+      },
+      done: () => {
+        for (const t of items) if (!answered.has(t.id)) record(t, undefined)
+      },
+    }
   }
 
   const record = (t: { signature: string; id: string }, answer: TestAnswer | undefined) => {
@@ -325,8 +349,9 @@ export async function verifyFlow(vp: VantleProject, flow: AnyFlow, writer: TestW
     newId: counter('r'),
     projectRoot: vp.root,
     example: shown(),
+    save,
   })
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+  save()
 
   const rows = [...results.values()]
   const verifiedArrows = coveredArrows(rows, ['verified'])
@@ -463,8 +488,9 @@ async function writeTests(
   options: VerifyOptions,
   usage: Usage,
   phase: keyof Spend,
+  keep: Keep,
   example?: TestExample,
-): Promise<Map<string, TestAnswer>> {
+): Promise<void> {
   // VANTLE_DEBUG=1 prints why each test needed a repair, to see what trips the writer up.
   if (process.env.VANTLE_DEBUG) {
     for (const item of items) if (item.repair) process.stderr.write(`  repair ${item.id}: ${item.repair.error.split('\n')[0]?.slice(0, 300)}\n`)
@@ -476,8 +502,8 @@ async function writeTests(
   const batches: (typeof items)[] = []
   for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size))
 
-  const answers = new Map<string, TestAnswer>()
   const queue = [...batches]
+  let failure: { error: unknown } | undefined
   const runBatch = async (batch: typeof items) => {
     const request: TestRequest = {
       flow,
@@ -501,10 +527,18 @@ async function writeTests(
     p.cachedTokens += response.cachedTokens ?? 0
     p.cacheWriteTokens += response.cacheWriteTokens ?? 0
     usage.generated += tests
-    for (const a of response.answers) answers.set(a.id, a)
+    keep.batch(new Map(response.answers.map((a) => [a.id, a])))
   }
+  // After a request fails, no new ones start, but answers to requests already sent are
+  // still kept: they're paid for. Then the first error is raised.
   const worker = async () => {
-    for (let batch = queue.shift(); batch; batch = queue.shift()) await runBatch(batch)
+    for (let batch = queue.shift(); batch && !failure; batch = failure ? undefined : queue.shift()) {
+      try {
+        await runBatch(batch)
+      } catch (error) {
+        failure ??= { error }
+      }
+    }
   }
   // The first request of a run writes the shared prompt (source code and chart) to
   // the cache. Sending it alone lets every later request read the cache instead of
@@ -512,13 +546,55 @@ async function writeTests(
   const cacheWarm = Object.values(usage.spend).some((p) => p.requests > 0)
   if (!cacheWarm && queue.length > 1) await runBatch(queue.shift()!)
   await Promise.all(Array.from({ length: Math.min(options.concurrency ?? 3, queue.length) }, worker))
-  return answers
+  if (failure) throw failure.error
+  keep.done()
 }
 
-function loadManifest(file: string, flowId: string): Manifest {
+/** Where writeTests hands over each batch of answers as it arrives, and says when it's done. */
+interface Keep {
+  batch: (answers: Map<string, TestAnswer>) => void
+  done: () => void
+}
+
+/**
+ * The saved tests' records for this flow. A file Vantle can't read stops the run rather than
+ * being replaced by an empty one, which would drop every record and pay again for every test.
+ * A file for another flow, as after the marked function moved to another file, is kept under
+ * another name, and this flow's tests start over: the saved ones import the old place.
+ */
+function loadManifest(file: string, flowId: string, root: string): Manifest {
   if (!existsSync(file)) return { version: 0, flow: flowId, entries: {} }
-  const parsed = Manifest.safeParse(JSON.parse(readFileSync(file, 'utf8')))
-  return parsed.success && parsed.data.flow === flowId ? parsed.data : { version: 0, flow: flowId, entries: {} }
+  const shown = relPath(root, file)
+  const stop = (problem: string) =>
+    new UsageError(
+      `${shown} ${problem}. Vantle stopped so it doesn't overwrite the records of the tests saved there. ` +
+        `Fix or move the file, or move its folder away to start this flow's tests over.`,
+    )
+  let json: unknown
+  try {
+    json = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw stop(`isn't valid JSON (${error instanceof Error ? error.message : String(error)})`)
+  }
+  const parsed = Manifest.safeParse(json)
+  if (!parsed.success) throw stop(`isn't in the format this version of Vantle reads (${parsed.error.issues[0]?.message ?? 'unknown problem'})`)
+  if (parsed.data.flow !== flowId) {
+    const kept = path.join(path.dirname(file), `manifest.previous-${Date.now()}-${process.pid}.json`)
+    renameSync(file, kept)
+    process.stderr.write(
+      `vantle: note: ${shown} held tests for ${parsed.data.flow}, not ${flowId}; if the function moved, those tests import its old place. ` +
+        `The file was kept as ${relPath(root, kept)}, and this flow's tests start over.\n`,
+    )
+    return { version: 0, flow: flowId, entries: {} }
+  }
+  return parsed.data
+}
+
+/** Writes the manifest to a temporary file first, so a crash mid-write can't leave half a file. */
+function saveManifest(file: string, manifest: Manifest) {
+  const temp = `${file}.${process.pid}.tmp`
+  writeFileSync(temp, JSON.stringify(manifest, null, 2) + '\n')
+  renameSync(temp, file)
 }
 
 
@@ -543,6 +619,8 @@ interface CompletenessInput {
   projectRoot: string
   /** A working path test, to reuse its setup. */
   example?: TestExample
+  /** Saves the manifest. */
+  save: () => void
 }
 
 /**
@@ -599,9 +677,28 @@ async function checkCompleteness(input: CompletenessInput): Promise<Completeness
     Object.assign(r, { file, status: 'untested', note: undefined })
   }
 
+  /** Records each batch of answers as it arrives and saves the manifest; then notes the rows never answered. */
+  const recorder = (list: Row[]): Keep => {
+    const byId = new Map(list.map((r) => [r.id, r]))
+    const answered = new Set<string>()
+    return {
+      batch: (answers) => {
+        for (const [id, answer] of answers) {
+          const r = byId.get(id)
+          if (!r || answered.has(id)) continue
+          answered.add(id)
+          record(r, answer)
+        }
+        input.save()
+      },
+      done: () => {
+        for (const r of list) if (!answered.has(r.id)) record(r, undefined)
+      },
+    }
+  }
+
   if (writer && toWrite.length) {
-    const answers = await writeTests(writer, flow, context, input.ids, toWrite.map((r) => ({ id: r.id, target: targetSpec(r) })), options, usage, 'gaps', input.example)
-    for (const r of toWrite) record(r, answers.get(r.id))
+    await writeTests(writer, flow, context, input.ids, toWrite.map((r) => ({ id: r.id, target: targetSpec(r) })), options, usage, 'gaps', recorder(toWrite), input.example)
   }
 
   /** Runs these rows' tests; returns the ones that broke or missed their target. */
@@ -644,8 +741,7 @@ async function checkCompleteness(input: CompletenessInput): Promise<Completeness
       target: targetSpec(r),
       repair: { id: r.id, code: readFileSync(path.join(context.testDir, r.file!), 'utf8'), error: r.note ?? '' },
     }))
-    const answers = await writeTests(writer, flow, context, input.ids, repairs, options, usage, 'repairs', input.example)
-    for (const r of broken) record(r, answers.get(r.id))
+    await writeTests(writer, flow, context, input.ids, repairs, options, usage, 'repairs', recorder(broken), input.example)
     const retry = broken.filter((r) => r.file && r.status === 'untested')
     if (retry.length) await runRows(retry)
   }
