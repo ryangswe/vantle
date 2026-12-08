@@ -11,7 +11,7 @@ export interface PathSpec {
   outcome: { box: string; value: string; label?: string }
 }
 
-/** A place in the code no path test ran, which a test should reach. */
+/** A place in the code no verified path test ran, which a test should reach. */
 export interface TargetSpec {
   id: string
   file: string
@@ -96,7 +96,7 @@ When a path can't happen:
 Sometimes the chart treats two checks as independent, but the code computes them from the same data, so a path's answers contradict each other. For example, "is a thread the user follows" = yes implies "is a thread message" = yes. If no inputs can produce a path, answer kind "impossible", explain why in one sentence, and list the boxes whose answers conflict (at least two, using the box IDs and the answers the path requires). Only do this when the contradiction comes from the code itself, not because mocking is inconvenient.
 
 Code to reach:
-Some requests also list places in the code that no path test ran, with IDs like r01. They check that the chart isn't missing a branch. For each one, write a test whose inputs make the code get there: the boxes can give any answers. The same rules apply: call the function through run() exactly once, and don't assert the outcome. Name the test with the ID, for example it('r01: invalid JSON', ...). If no input can make the code get there, because the code can't run (dead code) or only runs when called some other way, answer kind "impossible", give the reason in one sentence, and leave the conflict list empty.
+Some requests also list places in the code that no verified path test ran, with IDs like r01. They check that the chart isn't missing a branch. For each one, write a test whose inputs make the code get there: the boxes can give any answers. The same rules apply: call the function through run() exactly once, and don't assert the outcome. Name the test with the ID, for example it('r01: invalid JSON', ...). If no input can make the code get there, because the code can't run (dead code) or only runs when called some other way, answer kind "impossible", give the reason in one sentence, and leave the conflict list empty.
 
 Answer for every path and every place to reach you're given, using its ID.`
 
