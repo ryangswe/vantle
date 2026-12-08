@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import type { ProbeTable, Trace } from './route.js'
 
@@ -321,6 +322,60 @@ export function writeProbes(testDir: string, projectRoot: string, table: ProbeTa
   writeFileSync(path.join(testDir, 'probes.json'), JSON.stringify({ files, names }, null, 2) + '\n')
 }
 
+/** Signals that end Vantle while Vitest may still be running in its own process group. */
+const STOP_SIGNALS: NodeJS.Signals[] = process.platform === 'win32' ? ['SIGINT', 'SIGTERM'] : ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']
+
+/**
+ * Runs a command in its own process group and stops the whole group, workers included, when it
+ * takes longer than `limitMs`. The group doesn't get the terminal's signals, so it's also stopped
+ * when Vantle is interrupted, its terminal closes, or it exits for any other reason.
+ */
+function runStoppable(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }, limitMs: number): Promise<{ output: string; stopped: boolean }> {
+  return new Promise((resolve) => {
+    const windows = process.platform === 'win32'
+    const child = spawn(command, args, { ...options, detached: !windows })
+    let done = false
+    const stop = () => {
+      if (done || child.pid === undefined) return
+      try {
+        // Windows has no process groups: end the tree.
+        if (windows) {
+          const ended = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+          if (ended.error || ended.status !== 0) child.kill('SIGKILL')
+        } else process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+    }
+    const forget = () => {
+      for (const signal of STOP_SIGNALS) process.removeListener(signal, onSignal)
+      process.removeListener('exit', stop)
+    }
+    const onSignal = (signal: NodeJS.Signals) => {
+      stop()
+      // Then end the way the signal would have.
+      forget()
+      process.kill(process.pid, signal)
+    }
+    for (const signal of STOP_SIGNALS) process.on(signal, onSignal)
+    process.on('exit', stop)
+    let output = ''
+    let stopped = false
+    child.stdout?.on('data', (d) => (output += d))
+    child.stderr?.on('data', (d) => (output += d))
+    const timer = setTimeout(() => {
+      stopped = true
+      stop()
+    }, limitMs)
+    child.on('close', () => {
+      done = true
+      clearTimeout(timer)
+      forget()
+      resolve({ output, stopped })
+    })
+  })
+}
+
 function realPath(file: string): string {
   try {
     return realpathSync(file)
@@ -344,6 +399,19 @@ export interface TestOutcome {
   message: string
 }
 
+/**
+ * How long one Vitest run may take before it's stopped. Vitest's own test timeout can't stop a
+ * test whose code loops without yielding, so without this `verify` could wait forever. A test file
+ * gets 20 s (Vitest's 15 s test timeout plus room), files are assumed to run on half the cores
+ * (Vitest uses more, so this errs long), and Vitest gets 30 s to start. VANTLE_TEST_RUN_LIMIT_MS sets it outright.
+ */
+function runLimitMs(files: number): number {
+  const set = Number(process.env.VANTLE_TEST_RUN_LIMIT_MS)
+  if (set > 0) return set
+  const workers = Math.max(1, Math.floor(availableParallelism() / 2))
+  return 30_000 + 20_000 * Math.ceil(files / workers)
+}
+
 /** Runs the given test files with Vitest and reports how each one ended. */
 export async function runTests(testsRoot: string, files: string[], flowSlug?: string): Promise<Map<string, TestOutcome>> {
   const results = new Map<string, TestOutcome>()
@@ -354,17 +422,24 @@ export async function runTests(testsRoot: string, files: string[], flowSlug?: st
 
   const vitest = path.join(path.dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs')
   const relFiles = files.map((f) => path.relative(testsRoot, f).split(path.sep).join('/'))
-  const output = await new Promise<string>((resolve) => {
-    const child = spawn(
-      process.execPath,
-      [vitest, 'run', '--root', testsRoot, '--config', path.join(testsRoot, 'vitest.config.mjs'), '--reporter=json', `--outputFile=${report}`, ...relFiles],
-      { cwd: testsRoot, env: { ...process.env, FORCE_COLOR: '0', ...(flowSlug ? { VANTLE_FLOW: flowSlug } : {}) } },
-    )
-    let text = ''
-    child.stdout.on('data', (d) => (text += d))
-    child.stderr.on('data', (d) => (text += d))
-    child.on('close', () => resolve(text))
-  })
+  const limit = runLimitMs(files.length)
+  const { output, stopped } = await runStoppable(
+    process.execPath,
+    [vitest, 'run', '--root', testsRoot, '--config', path.join(testsRoot, 'vitest.config.mjs'), '--reporter=json', `--outputFile=${report}`, ...relFiles],
+    { cwd: testsRoot, env: { ...process.env, FORCE_COLOR: '0', ...(flowSlug ? { VANTLE_FLOW: flowSlug } : {}) } },
+    limit,
+  )
+
+  if (stopped) {
+    // One test that never ends stops the whole run, so run each file alone to find which.
+    if (files.length > 1) {
+      for (const f of files) for (const [file, outcome] of await runTests(testsRoot, [f], flowSlug)) results.set(file, outcome)
+      return results
+    }
+    const message = `The test run was stopped after ${Math.round(limit / 1000)} s. The test, or the code it runs, may never finish.`
+    results.set(files[0]!, { file: files[0]!, status: 'broken', message })
+    return results
+  }
 
   if (!existsSync(report)) {
     for (const f of files) results.set(f, { file: f, status: 'broken', message: `Vitest didn't produce results:\n${output.slice(-3000)}` })
