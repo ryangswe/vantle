@@ -1359,3 +1359,51 @@ describe('the saved-test records', () => {
     expect(readdirSync(testsOf(vp, flow)).filter((f) => f.endsWith('.tmp'))).toEqual([])
   })
 })
+
+describe('a test that never ends', () => {
+  it('is stopped, and the other tests still count', async () => {
+    const { flow, vp } = setup()
+    const before = process.env.VANTLE_TEST_RUN_LIMIT_MS
+    process.env.VANTLE_TEST_RUN_LIMIT_MS = '4000'
+    try {
+      // The path where the plan is free gets a test whose code never returns. It notes its
+      // process first, to check afterwards that the stuck worker was really stopped.
+      const pidFile = path.join(vp.root, 'looping.pid')
+      const loops = (spec: PathSpec) => spec.steps.some((s) => s.code === "plan === 'free'" && s.answer === 'yes')
+      const { writer } = fakeWriter((spec, r) => ({
+        id: spec.id,
+        kind: 'test',
+        code: loops(spec)
+          ? `import { appendFileSync } from 'node:fs'\nimport { run } from '../vantle'\nit('${spec.id}', () => { appendFileSync(${JSON.stringify(pidFile)}, process.pid + '\\n'); run(() => { for (;;) {} }) })`
+          : exportTest(spec, r.context.entry.specifier),
+      }))
+      const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'exit'] as const
+      const listeners = () => signals.map((s) => process.listenerCount(s))
+      const listening = listeners()
+      const started = Date.now()
+      const verified = await verifyFlow(vp, flow, writer)
+      expect(Date.now() - started).toBeLessThan(45_000)
+      expect(listeners()).toEqual(listening)
+      const pids = readFileSync(pidFile, 'utf8').trim().split('\n').map(Number)
+      expect(pids.length).toBeGreaterThan(1)
+      // A killed worker can linger a moment as a zombie before it's reaped.
+      const alive = (pid: number) => {
+        try {
+          process.kill(pid, 0)
+          return true
+        } catch {
+          return false
+        }
+      }
+      for (let i = 0; i < 20 && pids.some(alive); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(pids.filter(alive)).toEqual([])
+      const stopped = verified.paths.filter((p) => p.note?.includes('stopped after 4 s'))
+      expect(stopped).toHaveLength(1)
+      expect(stopped[0]!.status).toBe('unverified')
+      expect(verified.paths.filter((p) => p.status === 'verified').length).toBe(verified.paths.length - 1)
+    } finally {
+      if (before === undefined) delete process.env.VANTLE_TEST_RUN_LIMIT_MS
+      else process.env.VANTLE_TEST_RUN_LIMIT_MS = before
+    }
+  }, 60_000)
+})
