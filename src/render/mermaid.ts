@@ -167,7 +167,7 @@ export const GAP_LABEL = { missing: 'missing', untested: 'not checked', untestab
 
 const GAP_MARK = { missing: '❌ missing from chart', untested: '❔ not checked', untestable: "⛔ couldn't build a test" }
 
-/** Code no path test ran, and what a test written to reach it found. */
+/** Code no verified path test ran, and what a test written to reach it found. */
 function gapsSection(c: Completeness): string[] {
   const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
   const order = { missing: 0, untested: 1, untestable: 2 }

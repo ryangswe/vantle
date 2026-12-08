@@ -24,7 +24,7 @@ export interface VerifyOptions {
   concurrency?: number
   /** Set when the code changed after the chart was extracted. */
   codeChanged?: boolean
-  /** Most new tests to write for code no path test ran. */
+  /** Most new tests to write for code no verified path test ran. */
   maxReachTests?: number
 }
 
@@ -609,7 +609,7 @@ function saveManifest(file: string, manifest: Manifest) {
 }
 
 
-/** Most new tests written per run for code no path test ran. */
+/** Most new tests written per run for code no verified path test ran. */
 const MAX_REACH_TESTS = 20
 
 interface CompletenessInput {
@@ -637,7 +637,7 @@ interface CompletenessInput {
 /**
  * Checks the chart isn't missing branches. Path tests only follow the chart, so
  * code the chart doesn't know about is code they never run. For each return,
- * throw or branch that no path test ran, a test is written to reach it, and the
+ * throw or branch that no verified path test ran, a test is written to reach it, and the
  * chart is walked with the answers the code gave: if the code leaves the chart,
  * the chart is missing a branch.
  */

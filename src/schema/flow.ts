@@ -145,7 +145,7 @@ export const FlowPath = z.object({
 })
 
 /**
- * A place in the charted code that no path test ran, and what Vantle found out about it.
+ * A place in the charted code that no verified path test ran, and what Vantle found out about it.
  * missing: a test reached it and the code left the chart, so the chart is missing a branch.
  * untested: no test has reached it in a way Vantle could check yet. Shown as "not checked".
  * untestable: the test writer couldn't build a test to reach it, and gave a reason
@@ -174,7 +174,7 @@ export type Gap = z.infer<typeof Gap>
 export const Completeness = z.object({
   /** Returns, throws, catch blocks and branches that change what happens next. */
   places: z.number().int(),
-  /** Places a path test ran. */
+  /** Places a verified path test ran. */
   reachedByPaths: z.number().int(),
   /** Places reached by a test written for them, where the code still followed the chart. */
   reachedOnChart: z.number().int(),
@@ -196,7 +196,7 @@ export const PhaseSpend = z.object({
 })
 export type PhaseSpend = z.infer<typeof PhaseSpend>
 
-/** Test writing by purpose: new path tests, repairs of broken ones, and tests for code no path test ran. */
+/** Test writing by purpose: new path tests, repairs of broken ones, and tests for code no verified path test ran. */
 export const Spend = z.object({ paths: PhaseSpend, repairs: PhaseSpend, gaps: PhaseSpend })
 export type Spend = z.infer<typeof Spend>
 
