@@ -162,6 +162,9 @@ export function completenessSummary(c: Completeness): string {
 }
 
 const GAP_WORDS = { missing: 'missing from the chart', untested: 'not checked yet', untestable: "couldn't build a test" }
+/** A gap's status in words, for the CLI's gap lines. */
+export const GAP_LABEL = { missing: 'missing', untested: 'not checked', untestable: 'untestable' } as const
+
 const GAP_MARK = { missing: '❌ missing from chart', untested: '❔ not checked', untestable: "⛔ couldn't build a test" }
 
 /** Code no path test ran, and what a test written to reach it found. */
@@ -172,17 +175,20 @@ function gapsSection(c: Completeness): string[] {
   // Say a test was written only where one was: without credentials, or when the writer can't build one, a place has none.
   // A test that broke or missed its place checked nothing, so the check is claimed only where a test got there.
   const tested = c.gaps.filter((g) => g.test).length
-  const checked = 'Where a test reached its place, Vantle checked whether the code stayed on the chart.'
+  const one = c.gaps.length === 1
+  const checked = 'Where a test reached its place and Vantle could follow the code from there, the status says whether it stayed on the chart.'
   const written =
     tested === 0
-      ? 'None of them has a test written to reach it.'
+      ? one
+        ? 'It has no test written to reach it.'
+        : 'None of them has a test written to reach it.'
       : tested === c.gaps.length
-        ? `Vantle had a test written to reach each one. ${checked}`
-        : `Vantle had a test written to reach ${tested} of them, linked from the place. ${checked}`
+        ? `Vantle had a test written to reach ${one ? 'it' : 'each one'}. ${checked}`
+        : `Vantle had a test written to reach ${tested} of them, ${tested === 1 ? 'linked' : 'each linked'} from its place. ${checked}`
   const out = [
     '## Code the chart may be missing',
     '',
-    `No verified path test ran these. ${written}`,
+    `No verified path test ran ${one ? 'this place' : 'these'}. ${written}`,
     '',
     '| Place | Status | Code | Where | Notes |',
     '|---|---|---|---|---|',

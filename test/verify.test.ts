@@ -209,6 +209,9 @@ describe('the markdown page', () => {
     expect(page).not.toContain('## Paths tested')
     expect(page).not.toContain('Each path has a test')
     expect(page).toContain('No verified path test ran these. None of them has a test written to reach it.\n')
+    expect(page).toContain('❔ not checked')
+    expect(page).toMatch(/- Code reached: 0 of \d+ returns, throws and branches ran in a test and stayed on the chart; \d+ not checked yet/)
+    expect(verified.verification!.completeness!.gaps.every((g) => /^No verified test reached this\./.test(g.note ?? ''))).toBe(true)
     expect(page).not.toContain('had a test written')
   })
 
@@ -246,11 +249,13 @@ describe('the markdown page', () => {
     const place = (test: string | undefined) => ({ ...gap, test })
     const withGaps = (gaps: (typeof gap)[]) => toMarkdown({ ...verified, verification: { ...v, completeness: { ...v.completeness!, gaps } } })
     expect(withGaps([place('.vantle/tests/can-export/g1.test.ts'), place('.vantle/tests/can-export/g2.test.ts')])).toContain(
-      'No verified path test ran these. Vantle had a test written to reach each one. Where a test reached its place, Vantle checked whether the code stayed on the chart.\n',
+      'No verified path test ran these. Vantle had a test written to reach each one. Where a test reached its place and Vantle could follow the code from there, the status says whether it stayed on the chart.\n',
     )
     expect(withGaps([place('.vantle/tests/can-export/g1.test.ts'), place(undefined)])).toContain(
-      'No verified path test ran these. Vantle had a test written to reach 1 of them, linked from the place. Where a test reached its place,',
+      'No verified path test ran these. Vantle had a test written to reach 1 of them, linked from its place. Where a test reached its place',
     )
+    expect(withGaps([place(undefined)])).toContain('No verified path test ran this place. It has no test written to reach it.\n')
+    expect(withGaps([place('.vantle/tests/can-export/g1.test.ts')])).toContain('No verified path test ran this place. Vantle had a test written to reach it.')
   })
 })
 
