@@ -10,7 +10,7 @@ import { labelFlow, LabelingFailed, labelRequest } from './label/label.js'
 import { anthropicModel, AuthFailed, DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_TEST_EFFORT, MissingCredentials, ModelRefusal, type Effort } from './label/model.js'
 import { labelOutputFromFlow, shortIds, validateLabels } from './label/validate.js'
 import { findAnnotations, flowSlug, loadProject, relPath, UsageError, type Annotation, type VantleProject } from './project.js'
-import { completenessSummary, toMarkdown, toMermaid } from './render/mermaid.js'
+import { completenessSummary, GAP_LABEL, toMarkdown, toMermaid } from './render/mermaid.js'
 import { toSvg } from './render/svg.js'
 import { scan } from './scan.js'
 import { RawFlow } from './schema/flow.js'
@@ -219,7 +219,7 @@ program
       }
       if (v.completeness) {
         print(`  code: ${completenessSummary(v.completeness)}`)
-        for (const g of gaps) print(`  ${g.status.padEnd(10)} ${g.id}  ${g.file}:${g.line} \`${g.code}\`  ${(g.note ?? '').split('\n')[0]}`)
+        for (const g of gaps) print(`  ${GAP_LABEL[g.status].padEnd(11)} ${g.id}  ${g.file}:${g.line} \`${g.code}\`  ${(g.note ?? '').split('\n')[0]}`)
       }
       if (note) print(`  ! ${note}`)
       print(`  → ${rel(vp, file)}`)

@@ -5,7 +5,7 @@ Scope: v0 only. Long-term ideas live in [VISION.md](./VISION.md).
 
 ## 1. What v0 does
 
-You mark one TypeScript function with a comment. Vantle turns it into a decision flowchart someone outside the code can read, in the style of Slack's "Should we send a notification?" chart, and generates tests that check every path in the chart against the real code.
+You mark one TypeScript function with a comment. Vantle turns it into a decision flowchart someone outside the code can read, in the style of Slack's "Should we send a notification?" chart, and generates tests that check paths in the chart against the real code. By default it tests a set of paths that together cover every arrow, and with `--all-paths` it tests every path, up to 200.
 
 ```ts
 // @vantle: "Should we send a notification?"
@@ -21,7 +21,7 @@ $ vantle verify
 ✔ 19/19 paths verified
 ```
 
-Charts that just look plausible aren't enough. Every path has to be **verified** (a generated test passes), **failed** (a test shows the chart is wrong), or **unverified** (no test could be built), and the output always shows which.
+Charts that just look plausible aren't enough. Every path Vantle picks is shown as **verified** (a test drove the real code through exactly this route to this outcome), **failed** (a test drove the code along the path, and the code left it or ended differently), **untestable** (the test writer couldn't build a test, and gave a reason) or **unverified** (no working test yet), and the output always shows which.
 
 ## 2. Who v0 is for
 
@@ -133,7 +133,7 @@ Each step is marked **[D]** (deterministic, no LLM) or **[L]** (LLM). The LLM st
      - **stayed on the chart:** the code followed the chart to the outcome it produced, so the chart already covers this code.
      - **missing from the chart:** the code skipped a box the chart says comes next, or ended differently. The chart is missing a branch. `verify` exits with code 3, as it does for failed paths.
      - **couldn't build a test:** the writer found no inputs that get there (often dead code), with the reason. Like the path claim, it expires when the code changes.
-     - **not reached:** no test got there yet. At most 20 new tests of this kind are written per run.
+     - **not checked:** no test has got there in a way Vantle could check yet. At most 20 new tests of this kind are written per run.
    - **Cost.** Each request to the test writer starts with the same text: the function, imports, boxes and source code. It's marked for prompt caching, and only the batch's paths follow it. The first batch is written on its own, so it fills the cache for the rest. Once any test runs the function without errors, it's shown to the writer as a working example. Broken first drafts usually fail the same way, such as a missing mock or a context field the code reads, so one example prevents most repairs. Tests are written at low effort by default; on GrowthBook and the Slack fixture this cost about 30% less than medium and verified the same paths. `--effort` and `--model` override it.
    - Generated tests are saved to `.vantle/tests/<flow>/`, with a manifest keyed by a hash of each path's steps. Re-running verify runs saved tests first and only writes tests for arrows they don't cover. Re-running is therefore free, and it catches code that changed after the chart was made. Path IDs stay the same across runs. The manifest is saved after each reply from the test writer, so a request that fails part-way through a run doesn't lose the tests already written. A manifest Vantle can't read stops `verify` with a message rather than being replaced. One for another flow, as after the marked function moved to another file, is kept under another name, and the flow's tests start over.
 

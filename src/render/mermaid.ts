@@ -161,18 +161,34 @@ export function completenessSummary(c: Completeness): string {
   return `${ran} of ${c.places} returns, throws and branches ran in a test and stayed on the chart${extra}${counts.length ? `; ${counts.join(', ')}` : ''}`
 }
 
-const GAP_WORDS = { missing: 'missing from the chart', untested: 'not reached yet', untestable: "couldn't build a test" }
-const GAP_MARK = { missing: '❌ missing from chart', untested: '❔ not reached', untestable: "⛔ couldn't build a test" }
+const GAP_WORDS = { missing: 'missing from the chart', untested: 'not checked yet', untestable: "couldn't build a test" }
+/** A gap's status in words, for the CLI's gap lines. */
+export const GAP_LABEL = { missing: 'missing', untested: 'not checked', untestable: 'untestable' } as const
+
+const GAP_MARK = { missing: '❌ missing from chart', untested: '❔ not checked', untestable: "⛔ couldn't build a test" }
 
 /** Code no path test ran, and what a test written to reach it found. */
 function gapsSection(c: Completeness): string[] {
   const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
   const order = { missing: 0, untested: 1, untestable: 2 }
   const rows = [...c.gaps].sort((a, b) => order[a.status] - order[b.status] || a.file.localeCompare(b.file) || a.line - b.line)
+  // Say a test was written only where one was: without credentials, or when the writer can't build one, a place has none.
+  // A test that broke or missed its place checked nothing, so the check is claimed only where a test got there.
+  const tested = c.gaps.filter((g) => g.test).length
+  const one = c.gaps.length === 1
+  const checked = 'Where a test reached its place and Vantle could follow the code from there, the status says whether it stayed on the chart.'
+  const written =
+    tested === 0
+      ? one
+        ? 'It has no test written to reach it.'
+        : 'None of them has a test written to reach it.'
+      : tested === c.gaps.length
+        ? `Vantle had a test written to reach ${one ? 'it' : 'each one'}. ${checked}`
+        : `Vantle had a test written to reach ${tested} of them, ${tested === 1 ? 'linked' : 'each linked'} from its place. ${checked}`
   const out = [
     '## Code the chart may be missing',
     '',
-    "No path test ran these. Vantle had a test written to reach each one, then checked whether the code stayed on the chart.",
+    `No verified path test ran ${one ? 'this place' : 'these'}. ${written}`,
     '',
     '| Place | Status | Code | Where | Notes |',
     '|---|---|---|---|---|',
@@ -186,7 +202,7 @@ function gapsSection(c: Completeness): string[] {
 
 const STATUS_MARK: Record<string, string> = { verified: '✅ verified', failed: '❌ failed', untestable: "⛔ couldn't build a test", unverified: '❔ unverified' }
 
-/** One row per tested path: its answers in order, the outcome, and how its test ended. */
+/** One row per selected path: its answers in order, the outcome, and how its test ended, if it has one. */
 function pathsSection(flow: AnyFlow): string[] {
   const nodes: AnyNode[] = flow.nodes
   const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -199,7 +215,18 @@ function pathsSection(flow: AnyFlow): string[] {
   const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
   const order = { failed: 0, unverified: 1, untestable: 2, verified: 3 }
   const rows = [...flow.paths].sort((a, b) => order[a.status] - order[b.status] || a.id.localeCompare(b.id))
-  const out = ['## Paths tested', '', 'Each path has a test that drives the real code through these answers. Verified means the code took exactly this route and ended with this outcome: evidence for these inputs, not proof for every input.', '', '| Path | Status | Answers | Outcome | Notes |', '|---|---|---|---|---|']
+  // Say a path has a test only where it does: without credentials, or for a path the writer couldn't build, there is none.
+  // A test that broke before reaching the function drove nothing, so the intro says what was written and the status says what ran.
+  const tested = flow.paths.filter((p) => p.test).length
+  const ran = flow.paths.some((p) => p.status === 'verified' || p.status === 'failed')
+  const meaning = 'Verified means the code took exactly this route and ended with this outcome: evidence for these inputs, not proof for every input.'
+  const intro =
+    tested === 0
+      ? 'No path has a test.'
+      : tested === flow.paths.length
+        ? `Each path has a test written to drive the real code through these answers, and its status says whether the test did. ${meaning}`
+        : `${tested} of ${flow.paths.length} paths ${tested === 1 ? 'has' : 'have'} a test written to drive the real code through these answers. Each test is linked from its path, and the path's status says whether the test did. ${meaning}`
+  const out = [ran ? '## Paths tested' : '## Paths', '', intro, '', '| Path | Status | Answers | Outcome | Notes |', '|---|---|---|---|---|']
   for (const p of rows) {
     const answers = p.steps.map((s) => `${name(s.node)} ${edgeLabel(byId.get(s.node), s.edge)}`).join(' → ')
     const test = p.test ? ` ([test](${path.posix.relative('.vantle/flows', p.test)}))` : ''
