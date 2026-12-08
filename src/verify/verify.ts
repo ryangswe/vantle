@@ -665,8 +665,8 @@ async function checkCompleteness(input: CompletenessInput): Promise<Completeness
     if (saved && !options.regenerate && saved.kind === 'impossible') Object.assign(row, { status: 'untestable', note: untestableNote(saved.reason ?? '') })
     else if (saved?.file && !options.regenerate && existsSync(path.join(context.testDir, saved.file))) row.file = saved.file
     else if (table.missing.size) row.note = "The chart is out of date (some boxes' code changed), so no test was written for this. Run `vantle generate`, then verify."
-    else if (!writer) row.note = 'No test reached this. Writing one needs Anthropic credentials.'
-    else if (toWrite.length >= (options.maxReachTests ?? MAX_REACH_TESTS)) row.note = `No test reached this. Vantle writes at most ${options.maxReachTests ?? MAX_REACH_TESTS} of these tests per run; run verify again for the rest.`
+    else if (!writer) row.note = 'No verified test reached this. Writing one needs Anthropic credentials.'
+    else if (toWrite.length >= (options.maxReachTests ?? MAX_REACH_TESTS)) row.note = `No verified test reached this. Vantle writes at most ${options.maxReachTests ?? MAX_REACH_TESTS} of these tests per run; run verify again for the rest.`
     else toWrite.push(row)
   }
 

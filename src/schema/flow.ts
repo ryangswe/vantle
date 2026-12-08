@@ -147,7 +147,7 @@ export const FlowPath = z.object({
 /**
  * A place in the charted code that no path test ran, and what Vantle found out about it.
  * missing: a test reached it and the code left the chart, so the chart is missing a branch.
- * untested: no test has reached it yet.
+ * untested: no verified test has reached it yet. Shown as "not checked".
  * untestable: the test writer couldn't build a test to reach it, and gave a reason
  *   (often that it's dead code). A claim, not a finding.
  */

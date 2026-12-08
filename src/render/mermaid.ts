@@ -161,8 +161,8 @@ export function completenessSummary(c: Completeness): string {
   return `${ran} of ${c.places} returns, throws and branches ran in a test and stayed on the chart${extra}${counts.length ? `; ${counts.join(', ')}` : ''}`
 }
 
-const GAP_WORDS = { missing: 'missing from the chart', untested: 'not reached yet', untestable: "couldn't build a test" }
-const GAP_MARK = { missing: '❌ missing from chart', untested: '❔ not reached', untestable: "⛔ couldn't build a test" }
+const GAP_WORDS = { missing: 'missing from the chart', untested: 'not checked yet', untestable: "couldn't build a test" }
+const GAP_MARK = { missing: '❌ missing from chart', untested: '❔ not checked', untestable: "⛔ couldn't build a test" }
 
 /** Code no path test ran, and what a test written to reach it found. */
 function gapsSection(c: Completeness): string[] {
@@ -175,14 +175,14 @@ function gapsSection(c: Completeness): string[] {
   const checked = 'Where a test reached its place, Vantle checked whether the code stayed on the chart.'
   const written =
     tested === 0
-      ? 'None of them has a test written to reach it yet.'
+      ? 'None of them has a test written to reach it.'
       : tested === c.gaps.length
         ? `Vantle had a test written to reach each one. ${checked}`
         : `Vantle had a test written to reach ${tested} of them, linked from the place. ${checked}`
   const out = [
     '## Code the chart may be missing',
     '',
-    `No path test ran these. ${written}`,
+    `No verified path test ran these. ${written}`,
     '',
     '| Place | Status | Code | Where | Notes |',
     '|---|---|---|---|---|',
@@ -216,10 +216,10 @@ function pathsSection(flow: AnyFlow): string[] {
   const meaning = 'Verified means the code took exactly this route and ended with this outcome: evidence for these inputs, not proof for every input.'
   const intro =
     tested === 0
-      ? 'No path has a test yet.'
+      ? 'No path has a test.'
       : tested === flow.paths.length
-        ? `Each path has a test written to drive the real code through these answers, and its status says whether it did. ${meaning}`
-        : `${tested} of ${flow.paths.length} paths have a test written to drive the real code through these answers, linked from the path, and its status says whether it did. ${meaning}`
+        ? `Each path has a test written to drive the real code through these answers, and its status says whether the test did. ${meaning}`
+        : `${tested} of ${flow.paths.length} paths ${tested === 1 ? 'has' : 'have'} a test written to drive the real code through these answers. Each test is linked from its path, and the path's status says whether the test did. ${meaning}`
   const out = [ran ? '## Paths tested' : '## Paths', '', intro, '', '| Path | Status | Answers | Outcome | Notes |', '|---|---|---|---|---|']
   for (const p of rows) {
     const answers = p.steps.map((s) => `${name(s.node)} ${edgeLabel(byId.get(s.node), s.edge)}`).join(' → ')

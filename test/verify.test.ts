@@ -205,10 +205,10 @@ describe('the markdown page', () => {
     expect(verified.paths.some((p) => p.test)).toBe(false)
     expect(verified.verification!.completeness!.gaps.length).toBeGreaterThan(0)
     const page = toMarkdown(verified)
-    expect(page).toContain('## Paths\n\nNo path has a test yet.\n')
+    expect(page).toContain('## Paths\n\nNo path has a test.\n')
     expect(page).not.toContain('## Paths tested')
     expect(page).not.toContain('Each path has a test')
-    expect(page).toContain('No path test ran these. None of them has a test written to reach it yet.\n')
+    expect(page).toContain('No verified path test ran these. None of them has a test written to reach it.\n')
     expect(page).not.toContain('had a test written')
   })
 
@@ -218,11 +218,13 @@ describe('the markdown page', () => {
     const verified = await verifyFlow(vp, flow, writer)
     expect(verified.paths.every((p) => p.test)).toBe(true)
     const page = toMarkdown(verified)
-    expect(page).toContain('## Paths tested\n\nEach path has a test written to drive the real code through these answers, and its status says whether it did. Verified means')
+    expect(page).toContain('## Paths tested\n\nEach path has a test written to drive the real code through these answers, and its status says whether the test did. Verified means')
 
     const n = verified.paths.length
     const some = { ...verified, paths: verified.paths.map((p, i) => (i === 0 ? { ...p, test: undefined, status: 'untestable' as const } : p)) }
-    expect(toMarkdown(some)).toContain(`## Paths tested\n\n${n - 1} of ${n} paths have a test written to drive the real code through these answers, linked from the path,`)
+    expect(toMarkdown(some)).toContain(`## Paths tested\n\n${n - 1} of ${n} paths have a test written to drive the real code through these answers. Each test is linked from its path, and the path's status says whether the test did.`)
+    const one = { ...verified, paths: verified.paths.map((p, i) => (i === 0 ? p : { ...p, test: undefined, status: 'untestable' as const })) }
+    expect(toMarkdown(one)).toContain(`1 of ${n} paths has a test written`)
   })
 
   it("doesn't say tests drove the code or checked the chart when every test broke", async () => {
@@ -231,7 +233,7 @@ describe('the markdown page', () => {
     const verified = await verifyFlow(vp, flow, writer)
     expect(verified.paths.every((p) => p.test && p.status === 'unverified')).toBe(true)
     const page = toMarkdown(verified)
-    expect(page).toContain('## Paths\n\nEach path has a test written to drive the real code through these answers, and its status says whether it did.')
+    expect(page).toContain('## Paths\n\nEach path has a test written to drive the real code through these answers, and its status says whether the test did.')
     expect(page).not.toContain('## Paths tested')
     expect(page).not.toMatch(/test that drives|then checked/)
   })
@@ -244,10 +246,10 @@ describe('the markdown page', () => {
     const place = (test: string | undefined) => ({ ...gap, test })
     const withGaps = (gaps: (typeof gap)[]) => toMarkdown({ ...verified, verification: { ...v, completeness: { ...v.completeness!, gaps } } })
     expect(withGaps([place('.vantle/tests/can-export/g1.test.ts'), place('.vantle/tests/can-export/g2.test.ts')])).toContain(
-      'No path test ran these. Vantle had a test written to reach each one. Where a test reached its place, Vantle checked whether the code stayed on the chart.\n',
+      'No verified path test ran these. Vantle had a test written to reach each one. Where a test reached its place, Vantle checked whether the code stayed on the chart.\n',
     )
     expect(withGaps([place('.vantle/tests/can-export/g1.test.ts'), place(undefined)])).toContain(
-      'No path test ran these. Vantle had a test written to reach 1 of them, linked from the place. Where a test reached its place,',
+      'No verified path test ran these. Vantle had a test written to reach 1 of them, linked from the place. Where a test reached its place,',
     )
   })
 })
@@ -293,6 +295,11 @@ describe('route checks', () => {
     expect(verified.paths[0]!.note).toMatch(/checks `strict` next, but it never did/)
     // Those tests left the chart, so the code they ran doesn't count as checked.
     expect(verified.verification!.completeness!.reachedByPaths).toBe(0)
+    // The tests did drive the code, so the page says the paths were tested, and that no verified test ran the gaps.
+    const page = toMarkdown(verified)
+    expect(page).toContain('## Paths tested\n')
+    expect(page).toContain('No verified path test ran these.')
+    expect(page).not.toContain('No path test ran these.')
   })
 
   it('checks which return fired for outcomes that are objects', async () => {
