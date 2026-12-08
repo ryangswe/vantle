@@ -217,6 +217,8 @@ Common flags: `--depth` (default 8), `--max-boxes` (default 50), `--max-paths` (
 
 Exit codes: `0` ok · `1` usage/config error · `2` validation failed, or the model declined the request · `3` one or more paths failed verification.
 
+`vantle verify` starts each flow's summary line with a mark. ✖ means the run exits with code 3. ✔ means nothing failed and at least one path verified. ○ means nothing failed but no path verified either, as when there are no credentials and no saved tests; the exit code is then 0.
+
 ## 10. Privacy and cost
 
 - Runs locally. Users bring their own `ANTHROPIC_API_KEY`.

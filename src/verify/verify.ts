@@ -457,6 +457,17 @@ function refuteUntestable(flow: AnyFlow, table: ProbeTable, manifest: Manifest, 
   }
 }
 
+/** True when verify should exit with code 3: a path failed, the code took a branch the chart is missing, or the chart is out of date. */
+export function verificationFailed(v: Verification): boolean {
+  return !!(v.counts.failed || v.completeness?.gaps.some((g) => g.status === 'missing') || v.outOfDate)
+}
+
+/** The mark that starts verify's summary line. A check needs at least one verified path, so a run that verified nothing gets neither a check nor a cross. */
+export function verificationMark(v: Verification): '✔' | '✖' | '○' {
+  if (verificationFailed(v)) return '✖'
+  return v.counts.verified ? '✔' : '○'
+}
+
 function coveredArrows(rows: Result[], statuses: PathStatus[]): Set<string> {
   return new Set(rows.filter((r) => statuses.includes(r.status)).flatMap((r) => r.path.steps.map((s) => arrowKey(s.node, s.edge))))
 }
