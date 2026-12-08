@@ -45,7 +45,15 @@ export interface ModelResponse<T> {
 /** Anything that can answer a structured request. Tests pass a fake. */
 export type StructuredModel = <T>(request: ModelRequest<T>) => Promise<ModelResponse<T>>
 
-export class ModelRefusal extends Error {}
+/** The model declined the request. `category` is the reason the API gave, when it gave one. */
+export class ModelRefusal extends Error {
+  constructor(
+    message: string,
+    readonly category?: string,
+  ) {
+    super(message)
+  }
+}
 /** No credentials were found at all. */
 export class MissingCredentials extends Error {}
 /** Credentials were found but rejected, such as an invalid key or a federation rule that doesn't match. */
@@ -87,9 +95,13 @@ export function anthropicModel(client?: Anthropic): StructuredModel {
     } catch (error) {
       throw new MissingCredentials(error instanceof Error ? error.message : String(error))
     }
+    const format = betaZodOutputFormat(request.schema as z.ZodType)
     let response
     try {
-      response = await api.beta.messages.parse({
+      // create, not parse: parse reads the output before returning, so a refusal that stopped
+      // part-way through (with some text, or an empty text block) would fail as unparseable JSON
+      // before the refusal could be seen.
+      response = await api.beta.messages.create({
         model: request.model,
         max_tokens: 16_000,
         system: request.system,
@@ -106,9 +118,11 @@ export function anthropicModel(client?: Anthropic): StructuredModel {
               : request.prompt,
           },
         ],
-        output_config: { effort: request.effort, format: betaZodOutputFormat(request.schema as z.ZodType) },
-        // If a safety classifier declines, retry on Anthropic's recommended fallback model.
-        ...(FALLBACK_MODELS.has(request.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+        output_config: { effort: request.effort, format },
+        // The beta parse() adds for structured output. If a safety classifier declines, retry on
+        // Anthropic's recommended fallback model.
+        betas: ['structured-outputs-2025-12-15', ...(FALLBACK_MODELS.has(request.model) ? ['server-side-fallback-2026-07-01'] : [])],
+        ...(FALLBACK_MODELS.has(request.model) ? { fallbacks: 'default' as const } : {}),
       })
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError) throw new AuthFailed(error.message)
@@ -121,15 +135,30 @@ export function anthropicModel(client?: Anthropic): StructuredModel {
     }
 
     if (response.stop_reason === 'refusal') {
-      throw new ModelRefusal(`The model declined to label this flow (${response.stop_details?.category ?? 'no category'}).`)
+      const category = response.stop_details?.category ?? undefined
+      throw new ModelRefusal(`The model declined to label this flow (${category ?? 'no category'}).`, category)
     }
     const text = response.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
+    // As parse() did: every text block must parse, and the first one is the output.
+    let output: T | null = null
+    let first = true
+    for (const block of response.content) {
+      if (block.type !== 'text') continue
+      let parsed: T
+      try {
+        parsed = format.parse(block.text) as T
+      } catch (error) {
+        throw new Anthropic.AnthropicError(`Failed to parse structured output: ${error}`)
+      }
+      if (first) output = parsed
+      first = false
+    }
     const usage = response.usage
     const input = usage.input_tokens
     const cacheRead = usage.cache_read_input_tokens ?? 0
     const cacheWrite = usage.cache_creation_input_tokens ?? 0
     return {
-      output: (response.parsed_output as T | null) ?? null,
+      output,
       text,
       model: response.model,
       inputTokens: input + cacheRead + cacheWrite,
