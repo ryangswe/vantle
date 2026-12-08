@@ -169,10 +169,18 @@ function gapsSection(c: Completeness): string[] {
   const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
   const order = { missing: 0, untested: 1, untestable: 2 }
   const rows = [...c.gaps].sort((a, b) => order[a.status] - order[b.status] || a.file.localeCompare(b.file) || a.line - b.line)
+  // Say a test was written only where one was: without credentials, or when the writer can't build one, a place has none.
+  const tested = c.gaps.filter((g) => g.test).length
+  const written =
+    tested === 0
+      ? 'None of them has a test written to reach it yet.'
+      : tested === c.gaps.length
+        ? 'Vantle had a test written to reach each one, then checked whether the code stayed on the chart.'
+        : `Vantle had a test written to reach ${tested} of them, linked from the place, then checked whether the code stayed on the chart.`
   const out = [
     '## Code the chart may be missing',
     '',
-    "No path test ran these. Vantle had a test written to reach each one, then checked whether the code stayed on the chart.",
+    `No path test ran these. ${written}`,
     '',
     '| Place | Status | Code | Where | Notes |',
     '|---|---|---|---|---|',
@@ -186,7 +194,7 @@ function gapsSection(c: Completeness): string[] {
 
 const STATUS_MARK: Record<string, string> = { verified: '✅ verified', failed: '❌ failed', untestable: "⛔ couldn't build a test", unverified: '❔ unverified' }
 
-/** One row per tested path: its answers in order, the outcome, and how its test ended. */
+/** One row per selected path: its answers in order, the outcome, and how its test ended, if it has one. */
 function pathsSection(flow: AnyFlow): string[] {
   const nodes: AnyNode[] = flow.nodes
   const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -199,7 +207,16 @@ function pathsSection(flow: AnyFlow): string[] {
   const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
   const order = { failed: 0, unverified: 1, untestable: 2, verified: 3 }
   const rows = [...flow.paths].sort((a, b) => order[a.status] - order[b.status] || a.id.localeCompare(b.id))
-  const out = ['## Paths tested', '', 'Each path has a test that drives the real code through these answers. Verified means the code took exactly this route and ended with this outcome: evidence for these inputs, not proof for every input.', '', '| Path | Status | Answers | Outcome | Notes |', '|---|---|---|---|---|']
+  // Say a path has a test only where it does: without credentials, or for a path the writer couldn't build, there is none.
+  const tested = flow.paths.filter((p) => p.test).length
+  const meaning = 'Verified means the code took exactly this route and ended with this outcome: evidence for these inputs, not proof for every input.'
+  const intro =
+    tested === 0
+      ? 'No path has a test yet.'
+      : tested === flow.paths.length
+        ? `Each path has a test that drives the real code through these answers. ${meaning}`
+        : `${tested} of ${flow.paths.length} paths have a test, linked from the path, that drives the real code through these answers. ${meaning}`
+  const out = [tested ? '## Paths tested' : '## Paths', '', intro, '', '| Path | Status | Answers | Outcome | Notes |', '|---|---|---|---|---|']
   for (const p of rows) {
     const answers = p.steps.map((s) => `${name(s.node)} ${edgeLabel(byId.get(s.node), s.edge)}`).join(' → ')
     const test = p.test ? ` ([test](${path.posix.relative('.vantle/flows', p.test)}))` : ''

@@ -198,6 +198,49 @@ describe('verify', () => {
   })
 })
 
+describe('the markdown page', () => {
+  it("doesn't say a path or place has a test when none was written", async () => {
+    const { flow, vp } = setup()
+    const verified = await verifyFlow(vp, flow as RawFlow, undefined)
+    expect(verified.paths.some((p) => p.test)).toBe(false)
+    expect(verified.verification!.completeness!.gaps.length).toBeGreaterThan(0)
+    const page = toMarkdown(verified)
+    expect(page).toContain('## Paths\n\nNo path has a test yet.\n')
+    expect(page).not.toContain('## Paths tested')
+    expect(page).not.toContain('Each path has a test')
+    expect(page).toContain('No path test ran these. None of them has a test written to reach it yet.\n')
+    expect(page).not.toContain('had a test written')
+  })
+
+  it('says each path has a test when every one does, and counts them when only some do', async () => {
+    const { flow, vp } = setup()
+    const { writer } = fakeWriter((spec, r) => ({ id: spec.id, kind: 'test', code: exportTest(spec, r.context.entry.specifier) }))
+    const verified = await verifyFlow(vp, flow, writer)
+    expect(verified.paths.every((p) => p.test)).toBe(true)
+    const page = toMarkdown(verified)
+    expect(page).toContain('## Paths tested\n\nEach path has a test that drives the real code through these answers. Verified means')
+
+    const n = verified.paths.length
+    const some = { ...verified, paths: verified.paths.map((p, i) => (i === 0 ? { ...p, test: undefined, status: 'untestable' as const } : p)) }
+    expect(toMarkdown(some)).toContain(`## Paths tested\n\n${n - 1} of ${n} paths have a test, linked from the path, that drives the real code`)
+  })
+
+  it('says how many places had a test written to reach them', async () => {
+    const { flow, vp } = setup()
+    const verified = await verifyFlow(vp, flow as RawFlow, undefined)
+    const v = verified.verification!
+    const gap = v.completeness!.gaps[0]!
+    const place = (test: string | undefined) => ({ ...gap, test })
+    const withGaps = (gaps: (typeof gap)[]) => toMarkdown({ ...verified, verification: { ...v, completeness: { ...v.completeness!, gaps } } })
+    expect(withGaps([place('.vantle/tests/can-export/g1.test.ts'), place('.vantle/tests/can-export/g2.test.ts')])).toContain(
+      'No path test ran these. Vantle had a test written to reach each one, then checked whether the code stayed on the chart.',
+    )
+    expect(withGaps([place('.vantle/tests/can-export/g1.test.ts'), place(undefined)])).toContain(
+      'No path test ran these. Vantle had a test written to reach 1 of them, linked from the place, then checked',
+    )
+  })
+})
+
 describe('route checks', () => {
   it('sends a test that missed its path back with where the code went, then verifies the fix', async () => {
     const { flow, vp } = setup()
