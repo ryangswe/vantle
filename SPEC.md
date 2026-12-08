@@ -215,7 +215,9 @@ Human notes are **not** stored in generated files. v0 reserves `.vantle/notes.js
 
 Common flags: `--depth` (default 8), `--max-boxes` (default 50), `--max-paths` (paths stored per flow, default 64), `--model`, `--dry-run` (prints what would be sent to the model and estimates cost), `--json`.
 
-Exit codes: `0` ok · `1` usage/config error · `2` validation failed, or the model declined the request · `3` one or more paths failed verification.
+Exit codes: `0` ok · `1` usage/config error · `2` validation failed, or the model declined the request · `3` verify found a problem: a path failed, the code took a branch the chart is missing, or the chart is out of date.
+
+`vantle verify` starts each flow's summary line with a mark. ✖ means the flow failed a check: a path failed, the code took a branch the chart is missing, or the chart is out of date. Any ✖ makes the run exit with code 3. ✔ means the flow passed every check and at least one path verified. ○ means the flow passed every check but no path verified, as when there are no credentials and no saved tests. A ○ doesn't change the exit code.
 
 ## 10. Privacy and cost
 
