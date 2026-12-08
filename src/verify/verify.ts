@@ -462,7 +462,7 @@ export function verificationFailed(v: Verification): boolean {
   return !!(v.counts.failed || v.completeness?.gaps.some((g) => g.status === 'missing') || v.outOfDate)
 }
 
-/** The mark that starts verify's summary line. A check needs at least one verified path, so a run that verified nothing gets neither a check nor a cross. */
+/** The mark that starts verify's summary line. A check needs at least one verified path, so a run that verified nothing and failed nothing gets neither a check nor a cross. */
 export function verificationMark(v: Verification): '✔' | '✖' | '○' {
   if (verificationFailed(v)) return '✖'
   return v.counts.verified ? '✔' : '○'
