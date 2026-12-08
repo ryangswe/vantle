@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { loadProject } from '../src/project.js'
+import { describe, expect, it, vi } from 'vitest'
+import { loadProject, UsageError } from '../src/project.js'
 import type { RawFlow } from '../src/schema/flow.js'
 import { testContext } from '../src/verify/context.js'
 import { toMarkdown } from '../src/render/mermaid.js'
@@ -1227,5 +1227,135 @@ describe('test writer prompt', () => {
     expect(shared).not.toContain('### p01')
     expect(request).toContain('### p01')
     expect(request).not.toContain('export interface Message')
+  })
+})
+
+describe('the saved-test records', () => {
+  const testsOf = (vp: { root: string }, flow: { flow: { slug: string } }) => path.join(vp.root, '.vantle/tests', flow.flow.slug)
+  const exportAnswers = (request: TestRequest) => ({
+    answers: request.paths.map((p): TestAnswer => ({ id: p.id, kind: 'test', code: exportTest(p, request.context.entry.specifier) })),
+    inputTokens: 100,
+    outputTokens: 200,
+    costUsd: 0.01,
+  })
+  const savedTests = (dir: string) => {
+    const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as { entries: Record<string, { kind: string }> }
+    return Object.entries(manifest.entries).filter(([, e]) => e.kind === 'test').map(([signature]) => signature)
+  }
+
+  it('keeps tests already paid for when a later request fails, and starts no new ones', async () => {
+    const { flow, vp } = setup()
+    let calls = 0
+    const failing: TestWriter = async (request) => {
+      calls++
+      if (calls === 2) throw new Error('network down')
+      return exportAnswers(request)
+    }
+    await expect(verifyFlow(vp, flow, failing, { batchSize: 1, concurrency: 1 })).rejects.toThrow('network down')
+    expect(calls).toBe(2)
+    const kept = savedTests(testsOf(vp, flow))
+    expect(kept).toHaveLength(1)
+
+    // The next run reuses the saved test instead of paying for it again.
+    const second = fakeWriter((spec, r) => ({ id: spec.id, kind: 'test', code: exportTest(spec, r.context.entry.specifier) }))
+    await verifyFlow(vp, flow, second.writer, { batchSize: 1, concurrency: 1 })
+    expect(second.requests.flatMap((r) => r.paths.map((p) => p.signature))).not.toContain(kept[0])
+  })
+
+  it('keeps answers to requests already sent when another one fails', async () => {
+    const { flow, vp } = setup()
+    let calls = 0
+    const failing: TestWriter = async (request) => {
+      calls++
+      if (calls === 2) throw new Error('network down')
+      if (calls > 2) await new Promise((resolve) => setTimeout(resolve, 50))
+      return exportAnswers(request)
+    }
+    await expect(verifyFlow(vp, flow, failing, { batchSize: 1, concurrency: 3 })).rejects.toThrow('network down')
+    // The first request, then three at once: the second failed, the other two still count.
+    expect(calls).toBe(4)
+    expect(savedTests(testsOf(vp, flow))).toHaveLength(3)
+  })
+
+  it.each([
+    ['is cut off', '{"version": 0, "flow": "src/main.ts#canEx', "isn't valid JSON"],
+    ['is in another format', JSON.stringify({ version: 1, flow: 'src/main.ts#canExport', entries: {} }), "isn't in the format"],
+  ])('stops, and leaves the file alone, when the manifest %s', async (_, text, message) => {
+    const { flow, vp } = setup()
+    const file = path.join(testsOf(vp, flow), 'manifest.json')
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, text)
+    const writer = fakeWriter(() => {
+      throw new Error('should not be asked')
+    })
+    const run = verifyFlow(vp, flow, writer.writer)
+    await expect(run).rejects.toBeInstanceOf(UsageError)
+    await expect(run).rejects.toThrow(message)
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(writer.requests).toHaveLength(0)
+  })
+
+  it('keeps the records of another flow under another name, and starts over', async () => {
+    const { flow, vp } = setup()
+    const dir = testsOf(vp, flow)
+    const other = JSON.stringify({ version: 0, flow: 'src/old.ts#canExport', entries: { abc: { id: 'p01', kind: 'test', file: 'p01-abc.test.ts', writtenAt: '2026-01-01' } } })
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'manifest.json'), other)
+    const { writer, requests } = fakeWriter((spec, r) => ({ id: spec.id, kind: 'test', code: exportTest(spec, r.context.entry.specifier) }))
+    const notes = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    let written = ''
+    const verified = await verifyFlow(vp, flow, writer).finally(() => {
+      written = notes.mock.calls.map(([text]) => String(text)).join('')
+      notes.mockRestore()
+    })
+    expect(written).toMatch(/^vantle: note: .*held tests for src\/old\.ts#canExport/)
+    expect(requests.length).toBeGreaterThan(0)
+    expect(verified.paths.every((p) => p.status === 'verified')).toBe(true)
+    const kept = readdirSync(dir).filter((f) => f.startsWith('manifest.previous-'))
+    expect(kept).toHaveLength(1)
+    expect(readFileSync(path.join(dir, kept[0]!), 'utf8')).toBe(other)
+  })
+
+  it("notes a path the writer didn't answer", async () => {
+    const { flow, vp } = setup()
+    let skipped: string | undefined
+    const writer: TestWriter = async (request) => {
+      const reply = exportAnswers(request)
+      skipped ??= request.paths[0]?.id
+      return { ...reply, answers: reply.answers.filter((a) => a.id !== skipped) }
+    }
+    const verified = await verifyFlow(vp, flow, writer)
+    expect(verified.paths.find((p) => p.id === skipped)?.note).toBe("The test writer didn't answer for this path.")
+  })
+
+  it('keeps a test for code no path reached when a later request fails', async () => {
+    // Every path is said to be impossible, so each place in the code needs a test of its own.
+    const { flow, vp } = setup()
+    let gapRequests = 0
+    const writer: TestWriter = async (request) => {
+      if (request.targets?.length) {
+        gapRequests++
+        if (gapRequests === 2) throw new Error('network down')
+        return {
+          answers: request.targets.map((t): TestAnswer => ({ id: t.id, kind: 'test', code: `import { canExport } from '${request.context.entry.specifier}'\nimport { run } from '../vantle'\nit('${t.id}', () => { run(() => canExport('free', false, false)) })` })),
+          inputTokens: 1,
+          outputTokens: 1,
+          costUsd: 0.01,
+        }
+      }
+      return { answers: request.paths.map((p): TestAnswer => ({ id: p.id, kind: 'impossible', reason: 'no input', conflict: [] })), inputTokens: 1, outputTokens: 1, costUsd: 0.01 }
+    }
+    await expect(verifyFlow(vp, flow, writer, { batchSize: 1, concurrency: 1 })).rejects.toThrow('network down')
+    expect(gapRequests).toBe(2)
+    const manifest = JSON.parse(readFileSync(path.join(testsOf(vp, flow), 'manifest.json'), 'utf8')) as { entries: Record<string, { kind: string }> }
+    const reach = Object.entries(manifest.entries).filter(([key, e]) => key.startsWith('reach:') && e.kind === 'test')
+    expect(reach).toHaveLength(1)
+  })
+
+  it('leaves no temporary file behind', async () => {
+    const { flow, vp } = setup()
+    const { writer } = fakeWriter((spec, r) => ({ id: spec.id, kind: 'test', code: exportTest(spec, r.context.entry.specifier) }))
+    await verifyFlow(vp, flow, writer)
+    expect(readdirSync(testsOf(vp, flow)).filter((f) => f.endsWith('.tmp'))).toEqual([])
   })
 })
