@@ -5,7 +5,7 @@ Scope: v0 only. Long-term ideas live in [VISION.md](./VISION.md).
 
 ## 1. What v0 does
 
-You mark one TypeScript function with a comment. Vantle turns it into a decision flowchart someone outside the code can read, in the style of Slack's "Should we send a notification?" chart, and generates tests that check every path in the chart against the real code.
+You mark one TypeScript function with a comment. Vantle turns it into a decision flowchart someone outside the code can read, in the style of Slack's "Should we send a notification?" chart, and generates tests that check paths in the chart against the real code: by default a set of paths that together cover every arrow, or every path, up to 200, with `--all-paths`.
 
 ```ts
 // @vantle: "Should we send a notification?"
@@ -21,7 +21,7 @@ $ vantle verify
 ✔ 19/19 paths verified
 ```
 
-Charts that just look plausible aren't enough. Every path has to be **verified** (a generated test passes), **failed** (a test shows the chart is wrong), or **unverified** (no test could be built), and the output always shows which.
+Charts that just look plausible aren't enough. Every path tested is **verified** (a test drove the real code through exactly this route to this outcome), **failed** (a test drove the code along the path, and the code left it or ended differently), **untestable** (the test writer couldn't build a test, and gave a reason) or **unverified** (no working test yet), and the output always shows which.
 
 ## 2. Who v0 is for
 
