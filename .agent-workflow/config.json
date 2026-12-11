@@ -15,8 +15,8 @@
       "timeout_seconds": 15
     },
     {
-      "name": "render tests",
-      "command": "npx vitest run test/render.test.ts test/svg.test.ts test/judge.test.ts",
+      "name": "render and judge tests",
+      "command": "npm run -s test -- test/render.test.ts test/svg.test.ts test/judge.test.ts",
       "timeout_seconds": 60
     }
   ]

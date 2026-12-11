@@ -44,9 +44,10 @@ full level.
 **full** level. That means a committed `.claude/` with the planner, architect, executor, reviewer
 and Explore agents and the checkpoint, handoff and parallel-work skills. It also means a branch
 guard in `.agent-workflow/hooks/`, this decisions record, plans in `docs/plans/`, and
-`.agent-workflow/check.py`, which CI runs, keeping them consistent. The kit's managed files are updated with `workflow-kit sync`. On
-2026-12-10 the kit's own files (its lock, config, hooks, checks and review checklists) moved from
-`.claude/` to `.agent-workflow/`, and the kit's repository was renamed from `claude-workflow`.
+`.agent-workflow/check.py`, which CI runs, keeping them consistent. The kit's managed files are
+updated with `workflow-kit sync`. On 2026-12-10 the kit's own files (its lock, config, hooks,
+checks and review checklists) moved from `.claude/` to `.agent-workflow/`, and the kit's
+repository was renamed from `claude-workflow`.
 `CLAUDE.md` and these docs are the repository's own. Everything here is public, so entries follow
 the rules in `CLAUDE.md`.
 

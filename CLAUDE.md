@@ -69,7 +69,7 @@ For non-trivial work the lead session is the orchestrator: it owns the goal, the
 
 - Before running workers at the same time, or beside another lead session, load the `parallel-work` skill.
 - Every concurrent code-writing worker gets its own worktree. Stage explicit paths; never `git add .` or a whole directory.
-- There are no single-instance resources: tests and the correctness check use temporary folders. A new worktree lacks `node_modules` and `dist/`, so run `npm ci` and `npm run build` there first.
+- There are no single-instance resources: tests and the correctness check use temporary folders. A new worktree lacks `node_modules` and `dist/`, so run `npm ci` and `npm run build` there before its first edit. The Stop checks use the nearest `node_modules`, so a worktree without its own would borrow the main checkout's.
 
 ### Review, integration and closeout
 
