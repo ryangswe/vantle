@@ -19,7 +19,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Workflow check (CLAUDE.md, decisions record, plans, skills)
-        run: python3 .claude/workflow/check.py
+        run: python3 .agent-workflow/check.py
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
