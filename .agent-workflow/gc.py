@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Report, and on request remove, the worktrees and branches that agent work has left behind.
 
-    python3 .claude/workflow/gc.py                 # report only; changes nothing
-    python3 .claude/workflow/gc.py --apply         # remove what is SAFE, report the rest
-    python3 .claude/workflow/gc.py --stale-days 30 # when an unmerged branch counts as stale
-    python3 .claude/workflow/gc.py --apply --prune-missing  # also forget unseen worktrees
+    python3 .agent-workflow/gc.py                 # report only; changes nothing
+    python3 .agent-workflow/gc.py --apply         # remove what is SAFE, report the rest
+    python3 .agent-workflow/gc.py --stale-days 30 # when an unmerged branch counts as stale
+    python3 .agent-workflow/gc.py --apply --prune-missing  # also forget unseen worktrees
 
 Copied into the repository by the workflow kit (managed: `workflow-kit sync` updates it).
 Standard library only; needs git 2.38+ to recognise squash-merged branches (older git reports

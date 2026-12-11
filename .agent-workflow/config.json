@@ -1,0 +1,23 @@
+{
+  "claude_md_max_bytes": 14336,
+  "decisions_index_max_bytes": 20000,
+  "decisions_line_max_chars": 250,
+  "branch_guard_exempt": [],
+  "stop_checks": [
+    {
+      "name": "typecheck",
+      "command": "npm run -s typecheck",
+      "timeout_seconds": 30
+    },
+    {
+      "name": "workflow check",
+      "command": "python3 .agent-workflow/check.py",
+      "timeout_seconds": 15
+    },
+    {
+      "name": "render and judge tests",
+      "command": "npm run -s test -- test/render.test.ts test/svg.test.ts test/judge.test.ts",
+      "timeout_seconds": 60
+    }
+  ]
+}

@@ -9,8 +9,8 @@ that wrote the plan — can execute the work from the file alone.
 
 ## Active plans
 
-Add a plan as soon as its file is committed (a Draft counts); remove it when its status becomes
-Done, Closed, Superseded or Shelved. Every other file here is a record. `.claude/workflow/check.py` fails when this list and a
+Add a plan as soon as its file exists (a Draft counts); remove it when its status becomes
+Done, Closed, Superseded or Shelved. Every other file here is a record. `.agent-workflow/check.py` fails when this list and a
 plan's `Status:` line disagree.
 
 ## Lifecycle

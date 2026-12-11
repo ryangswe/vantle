@@ -40,11 +40,14 @@ conversations and in notes outside the repository, so a new session could only r
 asking. The maintainer asked for the same written workflow used in their other projects, at the
 full level.
 
-**Decision.** The repository uses the workflow kit (github.com/ryangswe/claude-workflow) at the
+**Decision.** The repository uses the workflow kit (github.com/ryangswe/agent-workflow) at the
 **full** level. That means a committed `.claude/` with the planner, architect, executor, reviewer
-and Explore agents, the checkpoint, handoff and parallel-work skills, and a branch guard. It also
-means this decisions record, plans in `docs/plans/`, and `.claude/workflow/check.py`, which CI runs,
-keeping them consistent. The kit's managed files are updated with `workflow-kit sync`.
+and Explore agents and the checkpoint, handoff and parallel-work skills. It also means a branch
+guard in `.agent-workflow/hooks/`, this decisions record, plans in `docs/plans/`, and
+`.agent-workflow/check.py`, which CI runs, keeping them consistent. The kit's managed files are
+updated with `workflow-kit sync`. On 2026-12-10 the kit's own files (its lock, config, hooks,
+checks and review checklists) moved from `.claude/` to `.agent-workflow/`, and the kit's
+repository was renamed from `claude-workflow`.
 `CLAUDE.md` and these docs are the repository's own. Everything here is public, so entries follow
 the rules in `CLAUDE.md`.
 
